@@ -307,6 +307,7 @@ public class ChargeScheduleReporter
             {
                 _tariffs[i].PriceExported = (_tariffs[i].Price - cfg.SolverConfig.Taxes);
                 _tariffs[i].ConsumptionStDev = _tariffs[i].ConsumptionStDev * cfg.SolverConfig.ConsumptionStDevFactor;
+                _tariffs[i].HeatpumpStDev = _tariffs[i].HeatpumpStDev * cfg.SolverConfig.ConsumptionStDevFactor;
                 if (defaultConsumptionWithSolar == 0)
                     _tariffs[i].PvMinUsed = _tariffs[i].Pv - (_tariffs[i].Consumption + _tariffs[i].ConsumptionStDev) / 1000.0;
                 else
@@ -463,7 +464,10 @@ public class ChargeScheduleReporter
                     ChargeAmount = (float)charge,
                     DischargeAmount = (float)discharge,
                     SoC = Soc,
-                    BatteryMode = bat_mode
+                    BatteryMode = bat_mode,
+                    Pv = tariff.Pv,
+                    Consumption =  (tariff.Consumption + tariff.ConsumptionStDev) / 1000.0f,
+                    HeatpumpPower = (tariff.HeatpumpPower + tariff.HeatpumpStDev) / 1000.0f
                 });
 
 

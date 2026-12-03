@@ -34,7 +34,7 @@ public class BatteryConfiguration
 
     /// <summary>
     /// Stores the latest battery mode.
-    /// Possible values: 'zero', 'to_full', 'standby'
+    /// Possible values: 'zero', 'to_full', 'standby', 'predictive'
     /// </summary>
     public string? BatteryMode { get; set; }
 }
@@ -72,6 +72,9 @@ public class Tariff
     public double PvMinUsed { get; set; }
     public double Consumption { get; set; }
     public double ConsumptionStDev { get; set; }
+    public double HeatpumpPower { get; set; } // added for heat pump consumption
+    public double HeatpumpStDev { get; set; } // added for heat pump consumption standard deviation
+
     public float Part_of_hour { get; set; } // 1 is 1 hour intrevals, 4 is 15 minute intervals, we be filled in when used
 
 }
@@ -102,6 +105,8 @@ public struct BatteryMode
     /// Battery will not charge or discharge, it will only keep the current state.
     /// </summary>
     public const string Standby = "standby";
+
+    public const string Predictive = "predictive";
 }
 public class Result
 {
@@ -113,7 +118,9 @@ public class Result
     public float DischargeAmount { get; set; }
 
     public double PvMinUsed { get; set;  }
-
+    public double Pv { get; set;  }
+    public double Consumption { get; set;  }
+    public double HeatpumpPower { get; set; } // added for heat pump consumption
     public string? BatteryMode { get; set; }
 
     public float SoC { get; set; }
