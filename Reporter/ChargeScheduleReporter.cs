@@ -40,6 +40,9 @@ public static class OptimizeSchedule
     private const double DischargeFactor = 1.01;
 
     public static float taxes;
+    public static float margin_imp;
+    public static float margin_exp;
+    public static float vat;
 
     public static
     Google.OrTools.LinearSolver.Solver.ResultStatus
@@ -145,9 +148,9 @@ public static class OptimizeSchedule
                 if (tariff.PvMinUsed > 0)
                     objective.SetCoefficient(scheduleVariables.ChargeAmount[tariff.Date], tariff.PriceExported / tariff.Part_of_hour);
                 else
-                     objective.SetCoefficient(scheduleVariables.ChargeAmount[tariff.Date], tariff.Price  / tariff.Part_of_hour);
+                     objective.SetCoefficient(scheduleVariables.ChargeAmount[tariff.Date], tariff.PriceImported  / tariff.Part_of_hour);
                 
-                objective.SetCoefficient(scheduleVariables.DischargeAmount[tariff.Date], -tariff.Price * DischargeFactor / tariff.Part_of_hour);
+                objective.SetCoefficient(scheduleVariables.DischargeAmount[tariff.Date], -tariff.PriceImported * DischargeFactor / tariff.Part_of_hour);
             }
         }
 
@@ -300,12 +303,14 @@ public class ChargeScheduleReporter
 
         for (var i = 0; i < _tariffs.Count; i++)
         {
-            _tariffs[i].PriceExported = _tariffs[i].Price;
+            _tariffs[i].PriceImported = (_tariffs[i].Price + cfg.SolverConfig.MarginImp + cfg.SolverConfig.Taxes) * 
+                cfg.SolverConfig.VAT;
+            //_tariffs[i].PriceExported = _tariffs[i].Price;
             if (cfg.SolverConfig.Pv90 && _tariffs[i].Pv90 > 0.0)
                 _tariffs[i].Pv = (_tariffs[i].Pv + _tariffs[i].Pv90)/2.0;  // take optimistic solar production
             //if (cfg.SolverConfig.Taxes >= 0)
             {
-                _tariffs[i].PriceExported = (_tariffs[i].Price - cfg.SolverConfig.Taxes);
+                _tariffs[i].PriceExported = _tariffs[i].Price + cfg.SolverConfig.MarginExp;
                 _tariffs[i].ConsumptionStDev = _tariffs[i].ConsumptionStDev * cfg.SolverConfig.ConsumptionStDevFactor;
                 _tariffs[i].HeatpumpStDev = _tariffs[i].HeatpumpStDev * cfg.SolverConfig.ConsumptionStDevFactor;
                 if (defaultConsumptionWithSolar == 0)
@@ -377,6 +382,9 @@ public class ChargeScheduleReporter
 
         solver.SetTimeLimit(30 * 1000);
         OptimizeSchedule.taxes = cfg.SolverConfig.Taxes;
+        OptimizeSchedule.margin_imp = cfg.SolverConfig.MarginImp;
+        OptimizeSchedule.margin_exp = cfg.SolverConfig.MarginExp;
+        OptimizeSchedule.vat = cfg.SolverConfig.VAT;
         OptimizeSchedule.charge_with_solar_only = cfg.SolverConfig.UseSolarPowerOnly;
 
 #if DEBUG
@@ -482,11 +490,11 @@ public class ChargeScheduleReporter
             {
 
                 //totalCost += delta * ((tariffs[i].Pv - 0.300) > 0 ? 0.0 : tariffs[i].Price) * scheduleVariables.ChargeAmount[tariffs[i].Date].SolutionValue();
-                totalCost += (((_tariffs[i].PvMinUsed > 0) ? _tariffs[i].PriceExported : _tariffs[i].Price)) *
+                totalCost += ((_tariffs[i].PvMinUsed > 0) ? _tariffs[i].PriceExported : _tariffs[i].PriceImported) *
                     scheduleVariables.ChargeAmount[_tariffs[i].Date].SolutionValue() / _tariffs[i].Part_of_hour;
 
 
-                totalValue += _tariffs[i].Price * scheduleVariables.DischargeAmount[_tariffs[i].Date].SolutionValue() / _tariffs[i].Part_of_hour;
+                totalValue += _tariffs[i].PriceImported * scheduleVariables.DischargeAmount[_tariffs[i].Date].SolutionValue() / _tariffs[i].Part_of_hour;
             }
 
             res.IsComplete = true;

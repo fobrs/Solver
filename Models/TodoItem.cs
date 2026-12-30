@@ -18,6 +18,9 @@ public class SolverConfig
     public bool UseSolarPowerOnly {get; set;}
     public bool Pv90 { get; set; }
     public float Taxes { get; set; }
+    public float MarginImp { get; set;  }
+    public float MarginExp { get; set;  }
+    public float VAT { get; set;  }
     public float ConsumptionStDevFactor {  get; set; }
     public required BatteryConfiguration BatteryConfiguration { get; set; }
     public List<Tariff>? Tariffs { get; set; }
@@ -65,6 +68,8 @@ public class Tariff
     [Newtonsoft.Json.JsonProperty("Price", Required = Newtonsoft.Json.Required.Default, NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     //[Newtonsoft.Json.JsonProperty("Price")]
     public double Price { get; set; }
+
+    public double PriceImported { get; set; } = 0; // calculated
     public double PriceExported { get; set; } = 0; // calculated
     public bool PricePredicted { get; set; } = false; // indicate if price is from price forecast data
     public double Pv { get; set; }
