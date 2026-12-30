@@ -230,10 +230,10 @@ public static class OptimizeSchedule
 
         objective.SetMinimization();
 
-//#if DEBUG
+#if DEBUG
         var str = solver.ExportModelAsLpFormat(false);
         Console.WriteLine(str);
-//#endif
+#endif
 
         return solver.Solve();
     }
@@ -435,10 +435,10 @@ public class ChargeScheduleReporter
         OptimizeSchedule.vat = cfg.SolverConfig.VAT;
         OptimizeSchedule.charge_with_solar_only = cfg.SolverConfig.UseSolarPowerOnly;
 
-//#if DEBUG
+#if DEBUG
         // logging during solving
         solver.EnableOutput();
-//#endif
+#endif
         var resultStatus = OptimizeSchedule.Calculate(solver, scheduleVariables);
 
         stopWatch.Stop();
@@ -559,9 +559,9 @@ public class ChargeScheduleReporter
         else
         {
             res.ResultStatus = "No solution found. Setting battery to zero charging mode.";
-//#if DEBUG
+#if DEBUG
             solver.VerifySolution(-1.0, true);
-//#endif
+#endif
         }
         return res;
     }
