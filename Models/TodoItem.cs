@@ -26,10 +26,18 @@ public class SolverConfig
     public List<Tariff>? Tariffs { get; set; }
 }
 
+public class ChargeRateWithSOC
+{
+    public float Soc   { get; set; }
+    public float Charge { get; set; }
+}
+
 public class BatteryConfiguration
 {
     public required List<Battery> Batteries { get; set; }
     public required double MaxChargeRateKWh { get; set; }
+
+    public  List<ChargeRateWithSOC>? MaxChargeRate { get; set; }
     public required double MaxDischargeRateKWh { get; set; }
     public required double ChargingEfficiency { get; set; }
     public required double DischargingEfficiency { get; set; }

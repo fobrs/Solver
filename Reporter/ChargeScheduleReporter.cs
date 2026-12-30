@@ -7,19 +7,23 @@ using Microsoft.Extensions.Options;
 
 namespace HWChargeOptimizer.Reporter;
 
-
+public record SocChargePoint(double Soc, double Charge);
 
 public class ScheduleVariables
 {
     // Solver variables
-    public Dictionary<DateTimeOffset, Variable> ChargeAmount { get; } = new();
+    public Dictionary<DateTimeOffset, Variable> ChargeAmount { get; } = new();    
     public Dictionary<DateTimeOffset, Variable> DischargeAmount { get; } = new();
     public Dictionary<DateTimeOffset, Variable> StateOfCharge { get; } = new();
     public Dictionary<DateTimeOffset, Variable> IsCharging { get; } = new();
+    public Dictionary<DateTimeOffset, Variable> ChargeRate { get; } = new();
 
     // Input parameters
     public List<Tariff> Tariffs { get; init; } = [];
     public double MaxChargingRate { get; init; }
+    public List<ChargeRateWithSOC> MaxChargingRateWithSoc { get; init; } = [];
+
+    public List<SocChargePoint> DeratingCurve { get; init; } = [];
     public double MaxDischargingRate { get; init; }
     public double MaxDischargingRateCfg { get; init; }
     public double CombinedBatteryCapacity { get; init; }
@@ -32,7 +36,6 @@ public class ScheduleVariables
 }
 
 
-
 public static class OptimizeSchedule
 {
     public static bool charge_with_solar_only = false;
@@ -43,6 +46,38 @@ public static class OptimizeSchedule
     public static float margin_imp;
     public static float margin_exp;
     public static float vat;
+
+    public static float GetMaxDischarge(float current_soc, List<ChargeRateWithSOC> list)
+    {
+        for (var i = 0; i < list.Count - 1; i++)
+        {
+            if (current_soc >= list[i].Soc && current_soc < list[i+1].Soc)
+            {
+                return list[i].Charge;
+            }
+        }
+        return list[0].Charge;
+    }
+    
+    public static void AddGlopChargeLimit(
+        Google.OrTools.LinearSolver.Solver solver,
+        Variable soc,
+        Variable chargeRate,
+        IReadOnlyList<SocChargePoint> curve)
+{
+    for (int i = 0; i < curve.Count - 1; i++)
+    {
+        double x0 = curve[i].Soc;
+        double y0 = curve[i].Charge;
+        double x1 = curve[i + 1].Soc;
+        double y1 = curve[i + 1].Charge;
+
+        double slope = (y1 - y0) / (x1 - x0);
+
+        // Enforces: chargeRate <= y0 + slope * (soc - x0)
+        solver.Add(chargeRate - slope * soc <= y0 - slope * x0);
+    }
+}
 
     public static
     Google.OrTools.LinearSolver.Solver.ResultStatus
@@ -67,6 +102,11 @@ public static class OptimizeSchedule
 #if DEBUG
             Console.WriteLine("{0}: pv: {1}, pvminused: {2}, consumption: {3}", tariff.Date, tariff.Pv90, tariff.PvMinUsed, tariff.Consumption + tariff.ConsumptionStDev);
 #endif
+            scheduleVariables.StateOfCharge[tariff.Date] = solver.MakeNumVar(0.0, scheduleVariables.CombinedBatteryCapacity, $"soc_{tariff.Date}");
+            scheduleVariables.ChargeRate[tariff.Date] = solver.MakeNumVar(0.0, scheduleVariables.MaxChargingRate, $"chargeRate_{tariff.Date}");
+
+            AddGlopChargeLimit(solver, scheduleVariables.StateOfCharge[tariff.Date], scheduleVariables.ChargeRate[tariff.Date], scheduleVariables.DeratingCurve);
+
             if (charge_with_solar_only || tariff.PvMinUsed > 0.0)
                 scheduleVariables.ChargeAmount[tariff.Date] = solver.MakeNumVar(0.0,
                     Math.Min(((tariff.PvMinUsed) >= 0) ?
@@ -95,7 +135,6 @@ public static class OptimizeSchedule
                 maxD = 0.0;
             scheduleVariables.DischargeAmount[tariff.Date] = solver.MakeNumVar(0.0, maxD, $"discharge_{tariff.Date}");
 
-            scheduleVariables.StateOfCharge[tariff.Date] = solver.MakeNumVar(0.0, scheduleVariables.CombinedBatteryCapacity, $"soc_{tariff.Date}");
             scheduleVariables.IsCharging[tariff.Date] = solver.MakeIntVar(0, 1, $"isCharging_{tariff.Date}");
 
             if (tariff.Price < 0.00)
@@ -191,10 +230,10 @@ public static class OptimizeSchedule
 
         objective.SetMinimization();
 
-#if DEBUG
+//#if DEBUG
         var str = solver.ExportModelAsLpFormat(false);
         Console.WriteLine(str);
-#endif
+//#endif
 
         return solver.Solve();
     }
@@ -260,6 +299,7 @@ public class ChargeScheduleReporter
         //}
 
         var maxChargingRate = batteryCfg.MaxChargeRateKWh;
+        var maxChargingRateWithSoc = batteryCfg.MaxChargeRate;
         var maxDischargingRateCfg = batteryCfg.MaxDischargeRateKWh;
         var maxDischargingRate = cfg.SolverConfig.MaxDischarge / 1000.0;
         var defaultConsumptionWithSolar = cfg.SolverConfig.DefaultConsumptionWithSolar / 1000.0;
@@ -323,11 +363,19 @@ public class ChargeScheduleReporter
         }
         //string json = Newtonsoft.Json.JsonConvert.SerializeObject(todo, Newtonsoft.Json.Formatting.Indented);
         //Console.WriteLine(json);
+        List<SocChargePoint> deratingCurve = new List<SocChargePoint>();
+
+        for (int i = 0 ; i < maxChargingRateWithSoc.Count; i++)
+        {
+            deratingCurve.Add( new SocChargePoint(maxChargingRateWithSoc[i].Soc * combinedBatteryCapacity, maxChargingRateWithSoc[i].Charge));
+        }
 
         var scheduleVariables = new ScheduleVariables
         {
             Tariffs = _tariffs,
             MaxChargingRate = maxChargingRate,
+            MaxChargingRateWithSoc = maxChargingRateWithSoc,
+            DeratingCurve = deratingCurve,
             MaxDischargingRate = maxDischargingRate,
             MaxDischargingRateCfg = maxDischargingRateCfg,
             CombinedBatteryCapacity = combinedBatteryCapacity,
@@ -387,10 +435,10 @@ public class ChargeScheduleReporter
         OptimizeSchedule.vat = cfg.SolverConfig.VAT;
         OptimizeSchedule.charge_with_solar_only = cfg.SolverConfig.UseSolarPowerOnly;
 
-#if DEBUG
+//#if DEBUG
         // logging during solving
         solver.EnableOutput();
-#endif
+//#endif
         var resultStatus = OptimizeSchedule.Calculate(solver, scheduleVariables);
 
         stopWatch.Stop();
@@ -511,9 +559,9 @@ public class ChargeScheduleReporter
         else
         {
             res.ResultStatus = "No solution found. Setting battery to zero charging mode.";
-#if DEBUG
+//#if DEBUG
             solver.VerifySolution(-1.0, true);
-#endif
+//#endif
         }
         return res;
     }
